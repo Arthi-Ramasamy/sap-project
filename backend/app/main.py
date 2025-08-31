@@ -3,6 +3,7 @@ from pydantic import ValidationError
 from .schemas import ParseInput, ParsedRequest
 from .prompts import build_parse_prompt
 from .ollama_client import generate_json
+from .products import search_amazon, search_flipkart, compute_match
 
 # Example policy defaults
 POLICY_MAX_BUDGET = 5000.0
@@ -41,3 +42,18 @@ async def parse_request(payload: ParseInput):
         raise HTTPException(status_code=422, detail={"error": "Schema validation failed", "details": ve.errors()})
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/products/search")
+async def product_search(request: ParsedRequest):
+    query = request.item
+    amazon_results = search_amazon(query)
+    flipkart_results = search_flipkart(query)
+    all_products = amazon_results + flipkart_results
+
+    # Add match %
+    for p in all_products:
+        p["match_percent"] = compute_match(p, request)
+
+    # Sort by match %
+    all_products.sort(key=lambda x: x["match_percent"], reverse=True)
+    return {"products": all_products[:5]}
