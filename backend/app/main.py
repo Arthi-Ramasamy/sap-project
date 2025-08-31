@@ -4,7 +4,12 @@ from .schemas import ParseInput, ParsedRequest
 from .prompts import build_parse_prompt
 from .ollama_client import generate_json
 
-app = FastAPI(title="Conversational Buying Assistant (Parser API)")
+# Example policy defaults
+POLICY_MAX_BUDGET = 5000.0
+DEFAULT_VENDOR = ["Amazon Business", "Office Depot"]
+DEFAULT_DELIVERY_DAYS = 7
+
+app = FastAPI(title="Conversational Buying Assistant")
 
 @app.get("/healthz")
 async def healthz():
@@ -15,8 +20,22 @@ async def parse_request(payload: ParseInput):
     prompt = build_parse_prompt(payload.text)
     try:
         raw = await generate_json(prompt)
-        # Validate via Pydantic before returning
         parsed = ParsedRequest.model_validate(raw)
+
+        # Autofill missing fields
+        if parsed.max_price is None:
+            parsed.max_price = POLICY_MAX_BUDGET
+            parsed.currency = parsed.currency or "USD"
+        if not parsed.vendor_preference:
+            parsed.vendor_preference = DEFAULT_VENDOR
+        if parsed.delivery_deadline_days is None:
+            parsed.delivery_deadline_days = DEFAULT_DELIVERY_DAYS
+
+        # Fallback: if critical info missing, ask clarification
+        if not parsed.item or parsed.item.lower() in ["thing", "item", "stuff"]:
+            parsed.clarification_needed = True
+            parsed.clarification_question = "Can you specify the product you need (e.g., chair, monitor, laptop)?"
+
         return parsed
     except ValidationError as ve:
         raise HTTPException(status_code=422, detail={"error": "Schema validation failed", "details": ve.errors()})

@@ -15,7 +15,7 @@ async def generate_json(prompt: str) -> dict:
         "options": {"temperature": 0.2}
     }
     print("DEBUG sending to Ollama:", payload)   # 👈 new
-    async with httpx.AsyncClient(timeout=300) as client:   # ⬆ bump timeout
+    async with httpx.AsyncClient(timeout=300) as client:# ⬆ bump timeout
         r = await client.post(url, json=payload)
         r.raise_for_status()
         data = r.json()
